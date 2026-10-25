@@ -1639,8 +1639,58 @@ dns_menu() {
     done
 }
 
+run_watchtower() {
+    if ! command -v docker >/dev/null 2>&1; then
+        echo -e "${RED}Docker is not installed.${NC} Please install it first."
+        return
+    fi
+
+    echo
+    echo -e "${CYAN}Watchtower — automatic Docker container updater${NC}"
+    echo -e "Image: ${GREEN}nickfedor/watchtower:latest${NC}"
+    echo
+    echo -e "Watchtower monitors running containers and automatically restarts them"
+    echo -e "whenever a newer image is available."
+    echo
+
+    # Ask for poll interval
+    local interval
+    read -rp "Check interval in seconds (default: 86400 = 24h, press Enter to keep): " interval
+    if [[ ! "$interval" =~ ^[0-9]+$ ]] || [ "$interval" -eq 0 ]; then
+        interval=86400
+    fi
+
+    # Ask whether to remove old images
+    local cleanup_flag=""
+    read -rp "Remove old images after update? (y/N): " cleanup
+    [[ "$cleanup" =~ ^[Yy]$ ]] && cleanup_flag="--cleanup"
+
+    # Remove existing watchtower container if present
+    if docker ps -a --format '{{.Names}}' | grep -q '^watchtower$'; then
+        echo -e "${CYAN}Removing existing watchtower container...${NC}"
+        docker rm -f watchtower >/dev/null 2>&1
+    fi
+
+    echo -e "${CYAN}Starting Watchtower...${NC}"
+    if docker run -d \
+        --name watchtower \
+        --restart unless-stopped \
+        -v /var/run/docker.sock:/var/run/docker.sock \
+        nickfedor/watchtower:latest \
+        ${cleanup_flag:+"$cleanup_flag"} \
+        --interval "$interval"; then
+        echo -e "${GREEN}Watchtower is running.${NC}"
+        echo -e "  Interval: ${interval}s"
+        [ -n "$cleanup_flag" ] && echo -e "  Old images: removed after update"
+        echo -e "${CYAN}Logs:${NC} docker logs -f watchtower"
+        echo -e "${CYAN}Stop:${NC} docker rm -f watchtower"
+    else
+        echo -e "${RED}Error:${NC} Failed to start Watchtower."
+    fi
+}
+
 docker_menu() {
-    local items=("Install Docker" "Update Docker" "Install Podman" "Install containerd" "Install Buildah & Skopeo" "Fix Blocked APT Sources (403)" "Install Docker Compose" "Set Docker Proxy" "Reset Docker Proxy" "Set containerd / K8s Mirror" "Reset containerd / K8s Mirror" "Set Podman Mirror" "Reset Podman Mirror" "Test Mirror Health")
+    local items=("Install Docker" "Update Docker" "Install Podman" "Install containerd" "Install Buildah & Skopeo" "Fix Blocked APT Sources (403)" "Install Docker Compose" "Set Docker Proxy" "Reset Docker Proxy" "Set containerd / K8s Mirror" "Reset containerd / K8s Mirror" "Set Podman Mirror" "Reset Podman Mirror" "Test Mirror Health" "Run Watchtower (auto-update containers)")
     while true; do
         echo
         echo -e "${CYAN}Docker Tools:${NC}"
@@ -1663,6 +1713,7 @@ docker_menu() {
             12) set_podman_mirror ;;
             13) reset_podman_mirror ;;
             14) test_mirror_health ;;
+            15) run_watchtower ;;
             0) return ;;
             *) echo -e "${RED}Invalid choice${NC}" ;;
         esac

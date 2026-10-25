@@ -137,6 +137,7 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/aminrpg/iranian-ser
 | **Set Podman Mirror** | نوشتن یک فایل drop-in در `containers-registries.conf.d` تا **Podman** (و Buildah/Skopeo/CRI-O) از یک میرور ایرانی ایمیج بکشد. همان فهرست میرور containerd؛ درگاه جامع، `docker.io`، `registry.k8s.io`، `gcr.io`، `quay.io` و `nvcr.io` را یکجا نگاشت می‌کند. بدون نیاز به ری‌استارت. |
 | **Reset Podman Mirror** | حذف فایل drop-in میرور Podman (با نگه‌داشتن یک پشتیبان زمان‌دار). |
 | **Test Mirror Health** | گزارش تأخیر، دسترس‌پذیری HTTP و یک pull واقعی `hello-world` برای میرور تنظیم‌شده. |
+| **Run Watchtower** | اجرای `nickfedor/watchtower:latest` به عنوان یک کانتینر پس‌زمینه که همه‌ی کانتینرهای در حال اجرا را رصد کرده و هر گاه ایمیج جدیدتری موجود شود، آن‌ها را به‌طور خودکار pull و ری‌استارت می‌کند. بازه‌ی بررسی (پیش‌فرض ۲۴ ساعت) و حذف ایمیج‌های قدیمی پس از آپدیت قابل تنظیم است. |
 
 ### ۴ · رجیستری پکیج‌ها
 

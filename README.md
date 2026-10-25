@@ -119,6 +119,7 @@ A one-screen dashboard: OS, package manager, kernel, current DNS servers, number
 | **Set Podman Mirror** | Write a `containers-registries.conf.d` drop-in so **Podman** (and Buildah/Skopeo/CRI-O) pulls through an Iranian mirror. Same mirror list as containerd; a universal gateway maps `docker.io`, `registry.k8s.io`, `gcr.io`, `quay.io`, and `nvcr.io` at once. No restart needed. |
 | **Reset Podman Mirror** | Remove the Podman mirror drop-in (keeping a timestamped backup). |
 | **Test Mirror Health** | Report the configured mirror's latency, HTTP reachability, and a real `hello-world` test pull. |
+| **Run Watchtower** | Start `nickfedor/watchtower:latest` as a background container that monitors all running containers and automatically pulls and restarts them when a newer image is available. Prompts for a check interval (default 24h) and whether to remove old images after updating. |
 
 ### 4 · Package Registries
 
