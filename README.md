@@ -31,7 +31,7 @@ This script wraps all of that into one menu. Pick an option, and it handles the 
 - 💾 **Automatic DNS backup** — every change saves a timestamped copy of `/etc/resolv.conf` first, so you can always roll back.
 - ⏪ **Restore from backup** — browse your saved `resolv.conf` backups and roll back to any of them in one step.
 - 🐧 **Multi-distro support** — auto-detects `apt`, `dnf`, `yum`, `pacman`, or `zypper`, so it runs beyond Debian/Ubuntu.
-- 🐳 **One-command container-engine install** — Docker (official script), plus **Podman, containerd, Buildah and Skopeo** via the detected package manager, so you can set up any runtime from one menu.
+- 🐳 **One-command container-engine install** — Docker (official script), **Kiri** (a fast, VM-less Docker-compatible engine in Rust), plus **Podman, containerd, Buildah and Skopeo** via the detected package manager, so you can set up any runtime from one menu.
 - 🪞 **Iranian Docker registry mirrors** — pull images through 15 local mirrors, with an unset option to remove them again.
 - ⚡ **Auto-pick the fastest mirror** — benchmarks every mirror with `ping` and selects the lowest-latency one.
 - 🩺 **Mirror health test** — checks your configured Docker mirror's latency, HTTP reachability, and a real test pull.
@@ -107,6 +107,7 @@ A one-screen dashboard: OS, package manager, kernel, current DNS servers, number
 |--------|--------------|
 | **Install Docker** | Refreshes packages, installs `curl`, then installs Docker via `get.docker.com`. Skips if already present. |
 | **Update Docker** | Re-runs the official installer to upgrade Docker. |
+| **Install Kiri** | Install [Kiri](https://runkiri.com) via its official `install.sh` — a fast, VM-less Docker engine written in Rust that runs straight on the host kernel as a `kiri.service` systemd unit and speaks the Docker Engine API (so `docker`, Compose and buildx work unchanged). Skips if already present; reminds you to join the `kiri` group. |
 | **Install Podman** | Install Podman via the detected package manager. Skips if already present. |
 | **Install containerd** | Install the containerd runtime, generate a default `/etc/containerd/config.toml` if missing, and enable the service. Tries `containerd` then `containerd.io`. |
 | **Install Buildah & Skopeo** | Install Buildah and Skopeo (the rest of the containers toolset that shares Podman's `registries.conf`). |
@@ -272,6 +273,27 @@ podman pull docker.io/library/nginx:alpine
 
 > **Reset Podman Mirror** removes the drop-in file (keeping a timestamped backup). Your main `/etc/containers/registries.conf` is never modified.
 
+## ⚡ Kiri — a fast, VM-less Docker engine
+
+[Kiri](https://runkiri.com) is a lightweight, open-source ([Apache-2.0](https://github.com/libracoder/kiri)) replacement for the Docker engine, written in Rust. On Linux it runs **straight on the host kernel** — no VM, no `dockerd`, no `containerd`, no shims — creating each container with a single `clone3`. It speaks the Docker Engine API, so the `docker` CLI, Compose and buildx you already use work against it unchanged.
+
+The **Install Kiri** option (under Docker Tools) runs Kiri's official installer:
+
+```bash
+curl -fsSL https://runkiri.com/install.sh | bash
+```
+
+It picks the right `.deb` or `.rpm` for your CPU (x86-64 or ARM), verifies it, and installs Kiri as a **systemd service** (`kiri.service`, socket at `/run/kiri/docker.sock`, owned by the `kiri` group). After installing, add your user to the group and test it:
+
+```bash
+sudo usermod -aG kiri "$USER"   # then sign out and back in
+docker run --rm hello-world
+```
+
+Because Kiri answers the Docker Engine API and reads `daemon.json`, the **Set Docker Proxy** option works with it too — point it at an Iranian registry mirror exactly as you would with Docker.
+
+> **Requirements:** an x86-64 or ARM Linux with `systemd` (Debian/Ubuntu for the `.deb`, Fedora/RHEL/openSUSE for the `.rpm`). Kiri is in beta. If `install.sh` can't fetch a package, grab one from [runkiri.com/releases](https://runkiri.com/releases/) and `sudo apt install ./kiri_<version>_amd64.deb`. There's also a `kiri-lite` flavour (engine only) for machines that already ship a `docker` CLI.
+
 ## 📦 Supported Package Registry Mirrors
 
 Available under **Package Registries**. Each writes a backup before changing anything, and each list includes a **Reset to Official** entry to revert.
@@ -353,6 +375,7 @@ Report bugs and request features via the [issue tracker](https://github.com/amin
 
 - Package-registry and APT mirror hostnames are drawn from curated community lists of Iranian package mirrors.
 - Docker installation uses the official [get.docker.com](https://get.docker.com) convenience script.
+- [**Kiri**](https://runkiri.com) is an open-source ([Apache-2.0](https://github.com/libracoder/kiri)) Docker-compatible engine by libracoder; install uses its official `runkiri.com/install.sh`.
 
 ## 📜 License
 

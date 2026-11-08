@@ -33,7 +33,7 @@
 - 💾 **پشتیبان‌گیری خودکار DNS** — پیش از هر تغییر، یک نسخه‌ی زمان‌دار از `/etc/resolv.conf` ذخیره می‌شود.
 - ⏪ **بازگردانی از پشتیبان** — پشتیبان‌های ذخیره‌شده را مرور کنید و در یک مرحله به هرکدام برگردید.
 - 🐧 **پشتیبانی چند-توزیعه** — تشخیص خودکار `apt`، `dnf`، `yum`، `pacman` یا `zypper`.
-- 🐳 **نصب موتور کانتینر با یک فرمان** — Docker (اسکریپت رسمی) و همچنین **Podman، containerd، Buildah و Skopeo** از طریق پکیج‌منیجر تشخیص‌داده‌شده، تا هر رانتایمی را از یک منو راه‌اندازی کنید.
+- 🐳 **نصب موتور کانتینر با یک فرمان** — Docker (اسکریپت رسمی)، **Kiri** (یک موتور سازگار با Docker، سریع و بدون ماشین‌مجازی، نوشته‌شده با Rust)، و همچنین **Podman، containerd، Buildah و Skopeo** از طریق پکیج‌منیجر تشخیص‌داده‌شده، تا هر رانتایمی را از یک منو راه‌اندازی کنید.
 - 🪞 **میرورهای ایرانی رجیستری Docker** — دریافت ایمیج از ۱۵ میرور محلی، با گزینه‌ی حذف دوباره.
 - ⚡ **انتخاب خودکار سریع‌ترین میرور** — بنچمارک همه‌ی میرورها با `ping` و انتخاب کم‌تأخیرترین.
 - 🩺 **تست سلامت میرور** — بررسی تأخیر، دسترس‌پذیری HTTP و یک pull واقعی برای میرور تنظیم‌شده.
@@ -125,6 +125,7 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/aminrpg/iranian-ser
 |--------|--------------|
 | **Install Docker** | به‌روزرسانی پکیج‌ها، نصب `curl` و سپس نصب Docker از `get.docker.com`. اگر نصب باشد رد می‌شود. |
 | **Update Docker** | اجرای دوباره‌ی نصب‌کننده‌ی رسمی برای به‌روزرسانی Docker. |
+| **Install Kiri** | نصب [Kiri](https://runkiri.com) از طریق `install.sh` رسمی‌اش — یک موتور Docker سریع و بدون ماشین‌مجازی که با Rust نوشته شده، مستقیماً روی کرنل سرور به‌صورت سرویس systemd (`kiri.service`) اجرا می‌شود و Docker Engine API را می‌فهمد (پس `docker`، Compose و buildx بدون تغییر رویش کار می‌کنند). اگر نصب باشد رد می‌شود و یادآوری می‌کند کاربر را به گروه `kiri` اضافه کنید. |
 | **Install Podman** | نصب Podman از طریق پکیج‌منیجر تشخیص‌داده‌شده. اگر نصب باشد رد می‌شود. |
 | **Install containerd** | نصب رانتایم containerd، ساخت `/etc/containerd/config.toml` پیش‌فرض در صورت نبود و فعال‌کردن سرویس. ابتدا `containerd` سپس `containerd.io` را امتحان می‌کند. |
 | **Install Buildah & Skopeo** | نصب Buildah و Skopeo (بقیه‌ی مجموعه‌ی containers که همان `registries.conf` پادمن را به اشتراک می‌گذارند). |
@@ -314,6 +315,27 @@ podman pull docker.io/library/nginx:alpine
 
 > **Reset Podman Mirror** فقط فایل drop-in را حذف می‌کند (با نگه‌داشتن یک پشتیبان زمان‌دار). فایل اصلی `/etc/containers/registries.conf` هرگز تغییر نمی‌کند.
 
+## ⚡ Kiri — یک موتور Docker سریع و بدون ماشین‌مجازی
+
+[Kiri](https://runkiri.com) یک جایگزین سبک و متن‌باز ([Apache-2.0](https://github.com/libracoder/kiri)) برای موتور Docker است که با Rust نوشته شده. روی لینوکس **مستقیماً روی کرنل سرور** اجرا می‌شود — بدون ماشین‌مجازی، بدون `dockerd`، بدون `containerd` و بدون shim — و هر کانتینر را با یک `clone3` می‌سازد. چون Docker Engine API را می‌فهمد، همان `docker` CLI و Compose و buildx فعلی‌تان بدون تغییر رویش کار می‌کنند.
+
+گزینه‌ی **Install Kiri** (در بخش ابزارهای Docker) نصب‌کننده‌ی رسمی Kiri را اجرا می‌کند:
+
+```bash
+curl -fsSL https://runkiri.com/install.sh | bash
+```
+
+این نصب‌کننده `.deb` یا `.rpm` مناسب پردازنده‌ی شما (x86-64 یا ARM) را انتخاب و بررسی می‌کند و Kiri را به‌صورت یک **سرویس systemd** نصب می‌کند (`kiri.service`، سوکت روی `/run/kiri/docker.sock` با مالکیت گروه `kiri`). پس از نصب، کاربرتان را به گروه اضافه کنید و تستش کنید:
+
+```bash
+sudo usermod -aG kiri "$USER"   # سپس خروج و ورود دوباره
+docker run --rm hello-world
+```
+
+چون Kiri به Docker Engine API پاسخ می‌دهد و `daemon.json` را می‌خواند، گزینه‌ی **Set Docker Proxy** هم رویش کار می‌کند — دقیقاً مثل Docker می‌توانید آن را به یک میرور ایرانی رجیستری وصل کنید.
+
+> **پیش‌نیازها:** یک لینوکس x86-64 یا ARM با `systemd` (دبیان/اوبونتو برای `.deb`؛ فدورا/RHEL/openSUSE برای `.rpm`). Kiri در مرحله‌ی بتاست. اگر `install.sh` نتوانست پکیج را دریافت کند، یکی را از [runkiri.com/releases](https://runkiri.com/releases/) بگیرید و با `sudo apt install ./kiri_<version>_amd64.deb` نصب کنید. یک نسخه‌ی `kiri-lite` (فقط موتور) هم برای ماشینی که از قبل `docker` CLI دارد موجود است.
+
 ## 📦 میرورهای رجیستری پکیج پشتیبانی‌شده
 
 در منوی **Package Registries**. هر گزینه پیش از تغییر پشتیبان می‌گیرد و هر فهرست یک گزینه‌ی **Reset to Official** برای بازگشت دارد.
@@ -372,6 +394,7 @@ podman pull docker.io/library/nginx:alpine
 
 - نام میزبان میرورهای رجیستری پکیج و APT از پروژه‌ی جامعه‌محور community mirror lists گرفته شده است.
 - نصب Docker از اسکریپت رسمی [get.docker.com](https://get.docker.com) استفاده می‌کند.
+- [**Kiri**](https://runkiri.com) یک موتور سازگار با Docker و متن‌باز ([Apache-2.0](https://github.com/libracoder/kiri)) ساخته‌ی libracoder است؛ نصب از `runkiri.com/install.sh` رسمی استفاده می‌کند.
 
 ## 📜 مجوز
 

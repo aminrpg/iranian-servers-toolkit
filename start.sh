@@ -647,6 +647,52 @@ update_docker() {
     echo -e "${GREEN}Docker updated successfully. Version: $version${NC}"
 }
 
+# Install Kiri — a fast, VM-less Docker engine written in Rust (runkiri.com).
+# On Linux it runs straight on the host kernel as a systemd service and speaks
+# the Docker Engine API, so the docker CLI, Compose and buildx work unchanged.
+install_kiri() {
+    if command -v kiri >/dev/null 2>&1; then
+        echo -e "${GREEN}Kiri is already installed. Version: $(kiri --version 2>/dev/null | awk '{print $NF}')${NC}"
+        return
+    fi
+
+    echo -e "${CYAN}Installing Kiri (fast VM-less Docker engine, runkiri.com)...${NC}"
+    echo -e "${CYAN}Note:${NC} the Linux package requires an x86-64 or ARM system with systemd."
+
+    # The official installer picks the right .deb/.rpm for the chip and verifies it.
+    echo -e "${GREEN}Ensuring curl is available...${NC}"
+    if ! command -v curl >/dev/null 2>&1; then
+        eval "$PKG_UPDATE" >/dev/null 2>&1
+        eval "$PKG_INSTALL curl" >/dev/null 2>&1
+    fi
+
+    echo -e "${GREEN}Downloading and running the Kiri installer...${NC}"
+    if ! curl -fsSL https://runkiri.com/install.sh | bash; then
+        echo -e "${RED}Error:${NC} Kiri installation script failed."
+        echo -e "${CYAN}See:${NC} https://runkiri.com/linux/ — or grab a .deb/.rpm from https://runkiri.com/releases/"
+        return 1
+    fi
+
+    if ! command -v kiri >/dev/null 2>&1; then
+        echo -e "${YELLOW}Kiri installer finished, but the 'kiri' command was not found on PATH.${NC}"
+        echo -e "${CYAN}You may need to open a new shell, or check https://runkiri.com/linux/${NC}"
+        return 1
+    fi
+
+    echo -e "${GREEN}Kiri installed successfully. Version: $(kiri --version 2>/dev/null | awk '{print $NF}')${NC}"
+
+    # kiri runs as a systemd service; make sure it's enabled and started.
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl enable --now kiri >/dev/null 2>&1 && \
+            echo -e "${GREEN}kiri.service enabled and started.${NC}"
+    fi
+
+    echo -e "${CYAN}Next steps:${NC}"
+    echo -e "  - Add your user to the kiri group:  ${GREEN}sudo usermod -aG kiri \"\${SUDO_USER:-\$USER}\"${NC}  (then sign out and back in)"
+    echo -e "  - Test it:  ${GREEN}docker run --rm hello-world${NC}"
+    echo -e "  - Point it at an Iranian mirror via ${GREEN}Docker Tools -> Set Docker Proxy${NC} (Kiri reads daemon.json too)."
+}
+
 # Install one or more packages via the detected package manager, trying each
 # candidate name in order until one succeeds (names differ across distros).
 # Usage: install_pkg_any "Display name" pkg1 [pkg2 ...]
@@ -1690,7 +1736,7 @@ run_watchtower() {
 }
 
 docker_menu() {
-    local items=("Install Docker" "Update Docker" "Install Podman" "Install containerd" "Install Buildah & Skopeo" "Fix Blocked APT Sources (403)" "Install Docker Compose" "Set Docker Proxy" "Reset Docker Proxy" "Set containerd / K8s Mirror" "Reset containerd / K8s Mirror" "Set Podman Mirror" "Reset Podman Mirror" "Test Mirror Health" "Run Watchtower (auto-update containers)")
+    local items=("Install Docker" "Update Docker" "Install Kiri (fast VM-less Docker engine)" "Install Podman" "Install containerd" "Install Buildah & Skopeo" "Fix Blocked APT Sources (403)" "Install Docker Compose" "Set Docker Proxy" "Reset Docker Proxy" "Set containerd / K8s Mirror" "Reset containerd / K8s Mirror" "Set Podman Mirror" "Reset Podman Mirror" "Test Mirror Health" "Run Watchtower (auto-update containers)")
     while true; do
         echo
         echo -e "${CYAN}Docker Tools:${NC}"
@@ -1701,19 +1747,20 @@ docker_menu() {
         case "$c" in
             1) install_docker ;;
             2) update_docker ;;
-            3) install_podman ;;
-            4) install_containerd ;;
-            5) install_buildah_skopeo ;;
-            6) fix_blocked_apt_sources ;;
-            7) install_compose ;;
-            8) set_docker_proxy ;;
-            9) reset_docker_proxy ;;
-            10) set_containerd_mirror ;;
-            11) reset_containerd_mirror ;;
-            12) set_podman_mirror ;;
-            13) reset_podman_mirror ;;
-            14) test_mirror_health ;;
-            15) run_watchtower ;;
+            3) install_kiri ;;
+            4) install_podman ;;
+            5) install_containerd ;;
+            6) install_buildah_skopeo ;;
+            7) fix_blocked_apt_sources ;;
+            8) install_compose ;;
+            9) set_docker_proxy ;;
+            10) reset_docker_proxy ;;
+            11) set_containerd_mirror ;;
+            12) reset_containerd_mirror ;;
+            13) set_podman_mirror ;;
+            14) reset_podman_mirror ;;
+            15) test_mirror_health ;;
+            16) run_watchtower ;;
             0) return ;;
             *) echo -e "${RED}Invalid choice${NC}" ;;
         esac
