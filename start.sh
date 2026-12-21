@@ -10,11 +10,46 @@ CYAN='\033[1;36m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-# Check if script is running with root privileges
-if [ "$EUID" -ne 0 ]; then
-    echo -e "${RED}Error:${NC} Please run this script as root (use sudo)"
-    exit 1
-fi
+# Version string reported by --version (independent of the author footer).
+TOOLKIT_VERSION="1.1.0"
+
+# Non-interactive runtime flags, set by the argument parser in main().
+DRY_RUN=0
+NO_PROMPT=0
+
+# Where non-interactive actions append an audit line.
+LOG_FILE="/var/log/iranian-toolkit.log"
+
+# Ensure the script is running with root privileges. Interactive and apply
+# paths call this; it must NOT run merely by sourcing the file.
+require_root() {
+    if [ "$EUID" -ne 0 ]; then
+        echo -e "${RED}Error:${NC} Please run this script as root (use sudo)"
+        exit 1
+    fi
+}
+
+# Append a timestamped audit line. Silently no-ops when /var/log is not
+# writable (e.g. running non-root), so apply paths never fail on logging.
+log_change() {
+    { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG_FILE"; } 2>/dev/null || true
+}
+
+# Describe an action that would be taken under --dry-run.
+dry_run_note() {
+    echo "[DRY-RUN] would $*"
+}
+
+# Prompt for confirmation on the non-interactive paths only. Returns 0
+# immediately when --no-prompt is set. Never used by interactive functions.
+confirm() {
+    if [ "$NO_PROMPT" -eq 1 ]; then
+        return 0
+    fi
+    local reply
+    read -rp "${1:-Proceed?} [y/N]: " reply
+    [[ "$reply" =~ ^[Yy]$ ]]
+}
 
 # Detect the OS and its package manager so the script works across distros.
 # Sets global variables: OS_NAME, OS_ID, PKG_MANAGER, PKG_UPDATE, PKG_UPGRADE, PKG_INSTALL
@@ -24,9 +59,11 @@ detect_distro() {
         # shellcheck disable=SC1091
         . /etc/os-release
         OS_NAME="${PRETTY_NAME:-$NAME}"
+        # shellcheck disable=SC2034  # OS_ID is a documented global consumed elsewhere
         OS_ID="${ID:-unknown}"
     else
         OS_NAME="$(uname -s)"
+        # shellcheck disable=SC2034  # OS_ID is a documented global consumed elsewhere
         OS_ID="unknown"
     fi
 
@@ -148,7 +185,9 @@ declare -A pip_index_urls=(
 )
 
 # Composer (PHP / Packagist) mirrors — full repo URL
+# shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 composer_options=("Liara" "Kargadan" "Reset to Official")
+# shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 declare -A composer_urls=(
     ["Liara"]="https://repo.liara.ir/composer"
     ["Kargadan"]="https://composer.kargadan.ir"
@@ -156,7 +195,9 @@ declare -A composer_urls=(
 )
 
 # Go module proxy (GOPROXY) mirrors — full proxy URL
+# shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 go_proxy_options=("Liara" "Kargadan" "Reset to Official")
+# shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 declare -A go_proxy_urls=(
     ["Liara"]="https://repo.liara.ir/go"
     ["Kargadan"]="https://goproxy.kargadan.ir"
@@ -164,7 +205,9 @@ declare -A go_proxy_urls=(
 )
 
 # NuGet (.NET) mirrors — full v3 index URL
+# shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 nuget_options=("Kargadan" "Pardisco" "Reset to Official")
+# shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 declare -A nuget_urls=(
     ["Kargadan"]="https://nuget.kargadan.ir/v3/index.json"
     ["Pardisco"]="https://mirrors.pardisco.co/nuget/v3/index.json"
@@ -172,7 +215,9 @@ declare -A nuget_urls=(
 )
 
 # Maven / Gradle mirrors — full repository URL (written to ~/.m2/settings.xml)
+# shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 maven_options=("Myket" "Kargadan" "Reset to Official")
+# shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 declare -A maven_urls=(
     ["Myket"]="https://maven.myket.ir"
     ["Kargadan"]="https://maven.kargadan.ir"
@@ -301,7 +346,8 @@ backup_resolv() {
 
 ping_proxy() {
     local domain="$1"
-    local times=($(ping -c 3 -W 1 "$domain" 2>/dev/null | grep -oP 'time=\K[0-9.]+'))
+    local times
+    mapfile -t times < <(ping -c 3 -W 1 "$domain" 2>/dev/null | grep -oP 'time=\K[0-9.]+')
     
     if [ ${#times[@]} -gt 0 ]; then
         printf '%s\n' "${times[@]}" | sort -n | head -1
@@ -354,6 +400,7 @@ set_dns() {
     backup_resolv
 
     # Write new DNS configuration
+    # shellcheck disable=SC2094  # reading /etc/resolv.conf inside this redirect is intentional; do not restructure
     {
         echo "# DNS updated on $(date) by Iranian Servers Toolkit"
         for dns in $dns_list; do
@@ -365,6 +412,53 @@ set_dns() {
         fi
     } > /etc/resolv.conf
 
+    echo -e "${GREEN}DNS updated to:${NC} $provider"
+}
+
+# Non-interactive sibling of set_dns: apply a DNS provider by name.
+# Validates <name> against the dns_servers keys; under DRY_RUN prints what it
+# would write without touching /etc/resolv.conf or creating a backup.
+apply_dns() {
+    local name="$1"
+    local dns_list="${dns_servers[$name]}"
+
+    if [ -z "${dns_servers[$name]+set}" ]; then
+        {
+            echo "Unknown DNS name: ${name:-<none>}"
+            echo "Valid names: ${dns_options[*]}"
+        } >&2
+        return 2
+    fi
+
+    if [ "$DRY_RUN" -eq 1 ]; then
+        local dns
+        for dns in $dns_list; do
+            dry_run_note "write to /etc/resolv.conf: nameserver $dns"
+        done
+        if [ "$name" != "Reset to Default" ]; then
+            dry_run_note "write to /etc/resolv.conf: options edns0 trust-ad (and preserve existing search line)"
+        fi
+        return 0
+    fi
+
+    # Create backup before making changes
+    backup_resolv
+
+    local provider="$name"
+    # Write new DNS configuration
+    # shellcheck disable=SC2094  # reading /etc/resolv.conf inside this redirect is intentional; do not restructure
+    {
+        echo "# DNS updated on $(date) by Iranian Servers Toolkit"
+        for dns in $dns_list; do
+            echo "nameserver $dns"
+        done
+        if [ "$provider" != "Reset to Default" ]; then
+            echo "options edns0 trust-ad"
+            grep "^search" /etc/resolv.conf 2>/dev/null
+        fi
+    } > /etc/resolv.conf
+
+    log_change "set-dns $name"
     echo -e "${GREEN}DNS updated to:${NC} $provider"
 }
 
@@ -432,6 +526,7 @@ show_status() {
 
     # Count available DNS backups
     local backup_count
+    # shellcheck disable=SC2012  # ls count is adequate here; filenames are our own timestamped backups
     backup_count=$(ls -1 /etc/resolv.conf.bak.* 2>/dev/null | wc -l | tr -d ' ')
     echo -e "${GREEN}DNS backups:${NC}     ${backup_count:-0}"
 
@@ -866,8 +961,10 @@ fix_blocked_apt_sources() {
 
     # Detect distro codename once — used for mirror URL construction
     local codename os_id
+    # shellcheck disable=SC1091
     codename=$(. /etc/os-release 2>/dev/null && echo "${VERSION_CODENAME:-}")
     [ -z "$codename" ] && codename=$(lsb_release -cs 2>/dev/null)
+    # shellcheck disable=SC1091,SC2034  # os_id is consumed downstream; os-release path not followable statically
     os_id=$(. /etc/os-release 2>/dev/null && echo "${ID:-debian}")
 
     echo
@@ -1103,6 +1200,71 @@ set_docker_proxy() {
     echo -e "${GREEN}Docker proxy set to:${NC} $mirror"
 }
 
+# Non-interactive sibling of set_docker_proxy: apply a registry mirror.
+# With [name], matches registry_proxies by exact host then substring; with no
+# argument, auto-selects via find_fastest_proxy. Under DRY_RUN prints the
+# daemon.json it would write and the restart it would perform, touching nothing.
+apply_docker_mirror() {
+    local name="$1"
+    local mirror=""
+
+    if [ -n "$name" ]; then
+        local p
+        for p in "${registry_proxies[@]}"; do
+            if [ "$p" == "$name" ]; then
+                mirror="$p"
+                break
+            fi
+        done
+        if [ -z "$mirror" ]; then
+            for p in "${registry_proxies[@]}"; do
+                if [[ "$p" == *"$name"* ]]; then
+                    mirror="$p"
+                    break
+                fi
+            done
+        fi
+        if [ -z "$mirror" ]; then
+            {
+                echo "Unknown Docker mirror: $name"
+                echo "Valid hosts:"
+                printf '  %s\n' "${registry_proxies[@]}"
+            } >&2
+            return 2
+        fi
+    else
+        mirror=$(find_fastest_proxy)
+        if [ -z "$mirror" ]; then
+            echo -e "${RED}Failed to find fastest proxy${NC}" >&2
+            return 1
+        fi
+    fi
+
+    if [ "$DRY_RUN" -eq 1 ]; then
+        dry_run_note "write to /etc/docker/daemon.json: {\n  \"registry-mirrors\": [\"https://$mirror\"]\n}"
+        dry_run_note "systemctl restart docker"
+        return 0
+    fi
+
+    # Create Docker configuration directory
+    mkdir -p /etc/docker
+
+    # Create daemon.json with registry mirror configuration
+    echo -e "{\n  \"registry-mirrors\": [\"https://$mirror\"]\n}" > /etc/docker/daemon.json
+
+    # Restart Docker service to apply changes
+    echo -e "${CYAN}Restarting Docker service...${NC}"
+    if systemctl restart docker; then
+        echo -e "${GREEN}Docker service restarted successfully${NC}"
+    else
+        echo -e "${RED}Warning:${NC} Docker service restart failed. Configuration saved but may need manual restart."
+        echo -e "${CYAN}Try running:${NC} sudo systemctl restart docker"
+    fi
+
+    log_change "docker-mirror $mirror"
+    echo -e "${GREEN}Docker proxy set to:${NC} $mirror"
+}
+
 
 # Remove the registry mirror from daemon.json and restart Docker
 reset_docker_proxy() {
@@ -1310,7 +1472,8 @@ reset_containerd_mirror() {
     [[ "$go" =~ ^[Yy]$ ]] || { echo -e "${CYAN}Cancelled.${NC}"; return; }
 
     # Back up the whole certs.d tree before removing it
-    local backup="${certs_dir}.bak.$(date +%Y%m%d_%H%M%S)"
+    local backup
+    backup="${certs_dir}.bak.$(date +%Y%m%d_%H%M%S)"
     cp -r "$certs_dir" "$backup"
     echo -e "${CYAN}Backed up to:${NC} $backup"
 
@@ -2035,6 +2198,7 @@ harden_ssh() {
     # Validate config before restarting to avoid breaking SSH
     if command -v sshd >/dev/null 2>&1 && ! sshd -t 2>/dev/null; then
         echo -e "${RED}Error:${NC} sshd config test failed. Restoring backup."
+        # shellcheck disable=SC2012  # ls -1t time ordering is deliberate; find would change behavior
         cp "$(ls -1t ${sshd_config}.bak.* | head -1)" "$sshd_config"
         return 1
     fi
@@ -2318,7 +2482,8 @@ set_dnf_mirror() {
     fi
 
     # Back up all repo files once
-    local backup="/etc/yum.repos.d.bak.$(date +%Y%m%d_%H%M%S)"
+    local backup
+    backup="/etc/yum.repos.d.bak.$(date +%Y%m%d_%H%M%S)"
     cp -r "$repodir" "$backup"
     echo -e "${CYAN}Backed up repo files to:${NC} $backup"
 
@@ -2575,5 +2740,109 @@ main_menu() {
     done
 }
 
-# Start the program
-main_menu
+# Print usage for the non-interactive CLI.
+print_help() {
+    cat <<EOF
+Iranian Servers Toolkit
+
+Usage: start.sh [OPTION]...
+
+Options:
+  --status               Show the system/DNS/Docker status dashboard
+  --set-dns <name>       Apply a DNS provider by name (e.g. Shecan)
+  --docker-mirror [name] Apply a Docker registry mirror; auto-selects the
+                         fastest when no name is given
+  --dry-run              Print what would change without modifying anything
+  --no-prompt            Assume "yes" for confirmation prompts
+  -h, --help             Show this help and exit
+  -V, --version          Show the version and exit
+
+With no options, the interactive menu opens.
+EOF
+}
+
+# Print the toolkit version.
+print_version() {
+    echo "Iranian Servers Toolkit $TOOLKIT_VERSION"
+}
+
+# Program entry point: parse flags and dispatch. Running the file directly
+# with no action still reaches require_root then main_menu, unchanged.
+main() {
+    local action=""
+    local name=""
+    local had_flag=0
+
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -h|--help)
+                print_help
+                exit 0
+                ;;
+            -V|--version)
+                print_version
+                exit 0
+                ;;
+            --dry-run)
+                DRY_RUN=1
+                had_flag=1
+                ;;
+            --no-prompt)
+                NO_PROMPT=1
+                had_flag=1
+                ;;
+            --status)
+                action="status"
+                had_flag=1
+                ;;
+            --set-dns)
+                action="setdns"
+                had_flag=1
+                shift
+                name="$1"
+                ;;
+            --docker-mirror)
+                action="dockermirror"
+                had_flag=1
+                if [ $# -gt 1 ] && [[ "$2" != -* ]]; then
+                    shift
+                    name="$1"
+                fi
+                ;;
+            *)
+                echo -e "${RED}Error:${NC} unknown option: $1" >&2
+                print_help
+                exit 2
+                ;;
+        esac
+        shift
+    done
+
+    # No action and no flags: open the interactive menu unchanged.
+    if [ -z "$action" ] && [ "$had_flag" -eq 0 ]; then
+        require_root
+        main_menu
+        return
+    fi
+
+    if [ -z "$action" ]; then
+        # Flags were given (e.g. --dry-run alone) but no action; nothing to do.
+        return 0
+    fi
+
+    # Apply paths need root, except dry runs which touch nothing.
+    if [ "$DRY_RUN" -ne 1 ]; then
+        require_root
+    fi
+
+    case "$action" in
+        status) show_status ;;
+        setdns) apply_dns "$name" ;;
+        dockermirror) apply_docker_mirror "$name" ;;
+    esac
+}
+
+# Start the program only when executed directly, not when sourced.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
