@@ -154,7 +154,7 @@ base_packages=("curl" "wget" "git" "vim" "htop" "unzip" "ca-certificates" "nano"
 
 # APT mirror base hosts (used to rewrite sources.list). Keyed by display name.
 apt_mirror_options=("ArvanCloud" "IranServer" "Pardisco" "Ubuntu IR Archive" "Liara" "HostIran" "Sharif University" "Tehran University" "IUT" "Reset to Official")
-declare -A apt_mirror_hosts=(
+declare -gA apt_mirror_hosts=(
     ["ArvanCloud"]="mirror.arvancloud.ir"
     ["IranServer"]="mirror.iranserver.com"
     ["Pardisco"]="mirrors.pardisco.co"
@@ -169,7 +169,7 @@ declare -A apt_mirror_hosts=(
 
 # npm registry mirrors
 npm_registry_options=("Runflare" "Kargadan" "Reset to Official")
-declare -A npm_registry_urls=(
+declare -gA npm_registry_urls=(
     ["Runflare"]="https://mirror-npm.runflare.com/"
     ["Kargadan"]="https://npm.kargadan.ir/"
     ["Reset to Official"]="https://registry.npmjs.org/"
@@ -177,7 +177,7 @@ declare -A npm_registry_urls=(
 
 # pip (PyPI) index mirrors
 pip_index_options=("Runflare" "Kargadan" "ArvanCloud" "Reset to Official")
-declare -A pip_index_urls=(
+declare -gA pip_index_urls=(
     ["Runflare"]="https://mirror-pypi.runflare.com/simple"
     ["Kargadan"]="https://pypi.kargadan.ir/simple"
     ["ArvanCloud"]="https://mirror.arvancloud.ir/pypi/web/simple"
@@ -188,7 +188,7 @@ declare -A pip_index_urls=(
 # shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 composer_options=("Liara" "Kargadan" "Reset to Official")
 # shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
-declare -A composer_urls=(
+declare -gA composer_urls=(
     ["Liara"]="https://repo.liara.ir/composer"
     ["Kargadan"]="https://composer.kargadan.ir"
     ["Reset to Official"]="https://repo.packagist.org"
@@ -198,7 +198,7 @@ declare -A composer_urls=(
 # shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 go_proxy_options=("Liara" "Kargadan" "Reset to Official")
 # shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
-declare -A go_proxy_urls=(
+declare -gA go_proxy_urls=(
     ["Liara"]="https://repo.liara.ir/go"
     ["Kargadan"]="https://goproxy.kargadan.ir"
     ["Reset to Official"]="https://proxy.golang.org"
@@ -208,7 +208,7 @@ declare -A go_proxy_urls=(
 # shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 nuget_options=("Kargadan" "Pardisco" "Reset to Official")
 # shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
-declare -A nuget_urls=(
+declare -gA nuget_urls=(
     ["Kargadan"]="https://nuget.kargadan.ir/v3/index.json"
     ["Pardisco"]="https://mirrors.pardisco.co/nuget/v3/index.json"
     ["Reset to Official"]="https://api.nuget.org/v3/index.json"
@@ -218,7 +218,7 @@ declare -A nuget_urls=(
 # shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
 maven_options=("Myket" "Kargadan" "Reset to Official")
 # shellcheck disable=SC2034  # passed by name to pick_registry via `local -n`
-declare -A maven_urls=(
+declare -gA maven_urls=(
     ["Myket"]="https://maven.myket.ir"
     ["Kargadan"]="https://maven.kargadan.ir"
     ["Reset to Official"]="https://repo1.maven.org/maven2"
@@ -226,7 +226,7 @@ declare -A maven_urls=(
 
 # DNF/YUM mirror base hosts (Fedora/Rocky/CentOS) — used to rewrite repo baseurls
 dnf_mirror_options=("ArvanCloud" "IUT" "Zero-One Cloud" "Reset to Official")
-declare -A dnf_mirror_hosts=(
+declare -gA dnf_mirror_hosts=(
     ["ArvanCloud"]="mirror.arvancloud.ir"
     ["IUT"]="repo.iut.ac.ir"
     ["Zero-One Cloud"]="mirror.0-1.cloud"
@@ -235,7 +235,7 @@ declare -A dnf_mirror_hosts=(
 
 # Pacman mirror Server lines (Arch/Manjaro) — full Server= URL template
 pacman_mirror_options=("ArvanCloud" "IUT" "Zero-One Cloud" "Reset to Official")
-declare -A pacman_mirror_urls=(
+declare -gA pacman_mirror_urls=(
     ["ArvanCloud"]="https://mirror.arvancloud.ir/archlinux/\$repo/os/\$arch"
     ["IUT"]="https://repo.iut.ac.ir/repo/archlinux/\$repo/os/\$arch"
     ["Zero-One Cloud"]="https://mirror.0-1.cloud/archlinux/\$repo/os/\$arch"
@@ -244,7 +244,7 @@ declare -A pacman_mirror_urls=(
 
 # GitHub proxy prefixes — used with git's url.<proxy>.insteadOf for clones/downloads
 github_proxy_options=("IranGit (scorpian)" "theazizi (releases)" "Reset to Official")
-declare -A github_proxy_urls=(
+declare -gA github_proxy_urls=(
     ["IranGit (scorpian)"]="https://scorpian.ir/https://github.com/"
     ["theazizi (releases)"]="https://gitdl.theazizi.ir/https://github.com/"
     ["Reset to Official"]="https://github.com/"
@@ -262,7 +262,7 @@ connectivity_targets=(
 
 # Available DNS providers and their servers
 dns_options=("Shecan" "Shecan Pro" "Radar" "Electro" "Begzar" "DNSPro" "403" "XODNS" "Bertina" "DynX" "Google" "Cloudflare" "Reset to Default")
-declare -A dns_servers=(
+declare -gA dns_servers=(
     ["Shecan"]="178.22.122.100 185.51.200.2"
 	["Shecan Pro"]="178.22.122.101 185.51.200.1"
     ["Radar"]="10.202.10.10 10.202.10.11"
@@ -324,14 +324,14 @@ registry_proxies=(
 # The Iranian Docker Hub mirrors from $registry_proxies are offered too, but
 # scoped to docker.io only — they mirror Docker Hub, not registry.k8s.io/gcr/quay.
 containerd_mirror_options=("XODNS Universal (all registries)" "XODNS Kubernetes (registry.k8s.io)" "XODNS Docker Hub" "GitLab Registry (Liara)" "GitLab Registry (mirrorlist.ir)")
-declare -A containerd_mirror_hosts=(
+declare -gA containerd_mirror_hosts=(
     ["XODNS Universal (all registries)"]="mirror.xodns.net"
     ["XODNS Kubernetes (registry.k8s.io)"]="k8s-mirror.xodns.net"
     ["XODNS Docker Hub"]="docker-mirror.xodns.net"
     ["GitLab Registry (Liara)"]="gitlab-mirror.liara.ir"
     ["GitLab Registry (mirrorlist.ir)"]="gitlab.mirrorlist.ir"
 )
-declare -A containerd_mirror_upstreams=(
+declare -gA containerd_mirror_upstreams=(
     ["XODNS Universal (all registries)"]="_default"
     ["XODNS Kubernetes (registry.k8s.io)"]="registry.k8s.io"
     ["XODNS Docker Hub"]="docker.io"
