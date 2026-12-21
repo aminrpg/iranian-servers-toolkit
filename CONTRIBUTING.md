@@ -86,13 +86,20 @@ bash -n start.sh
 # Lint for shell issues (install via: apt-get install shellcheck)
 shellcheck start.sh
 
+# Run the automated test suite (install via: apt-get install bats)
+bats tests/
+
 # Run it and manually verify your new entry appears and applies correctly
 sudo ./start.sh
 ```
 
+> CI runs `shellcheck start.sh` plus the bats suite (`bats tests/`) on every
+> push and pull request, so your change must pass both before it can be merged.
+
 Please confirm that:
 
 - The script starts without syntax errors (`bash -n start.sh`).
+- `shellcheck start.sh` and `bats tests/` both pass.
 - Your new entry appears in the right submenu and applies correctly.
 - Any new entry has a matching key in **both** its options list and its map (e.g. `dns_options` + `dns_servers`, `apt_mirror_options` + `apt_mirror_hosts`).
 

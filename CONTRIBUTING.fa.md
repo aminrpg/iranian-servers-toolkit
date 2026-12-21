@@ -110,15 +110,23 @@ bash -n start.sh
 # بررسی مشکلات شل (نصب با: apt-get install shellcheck)
 shellcheck start.sh
 
+# اجرای مجموعه‌ی تست خودکار (نصب با: apt-get install bats)
+bats tests/
+
 # اجرا و بررسی دستی نمایش و اعمال درست گزینه‌ی جدید
 sudo ./start.sh
 ```
 
 <div dir="rtl">
 
+> CI روی هر push و pull request دستور `shellcheck start.sh` و مجموعه‌ی bats
+> (`bats tests/`) را اجرا می‌کند، بنابراین تغییر شما باید پیش از ادغام از هر دو
+> با موفقیت عبور کند.
+
 لطفاً این موارد را بررسی کنید:
 
 - اسکریپت بدون خطای سینتکس اجرا می‌شود (`bash -n start.sh`).
+- هر دو دستور `shellcheck start.sh` و `bats tests/` با موفقیت اجرا می‌شوند.
 - گزینه‌ی جدید در زیرمنوی درست ظاهر و درست اعمال می‌شود.
 - هر گزینه‌ی جدید کلیدی متناظر در **هر دو** فهرست گزینه و نگاشت دارد (مثلاً `dns_options` + `dns_servers`، یا `apt_mirror_options` + `apt_mirror_hosts`).
 

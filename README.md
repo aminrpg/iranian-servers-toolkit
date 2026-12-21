@@ -75,6 +75,59 @@ If you just want to run it without keeping the repo around:
 sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/aminrpg/iranian-servers-toolkit/master/start.sh)"
 ```
 
+## ⚙️ Non-interactive mode (CLI flags)
+
+Besides the interactive menu, the toolkit accepts flags so you can script the
+most common actions. **Running with no flags opens the interactive menu exactly
+as before** — the flags are purely additive.
+
+```bash
+# Show the status dashboard
+sudo ./start.sh --status
+
+# Apply a DNS provider by name
+sudo ./start.sh --set-dns Shecan
+
+# Apply a Docker registry mirror by host
+sudo ./start.sh --docker-mirror docker.arvancloud.ir
+
+# Preview changes without touching the system (no root needed)
+./start.sh --dry-run --set-dns Shecan
+
+# Skip confirmation prompts (answer "yes" automatically)
+sudo ./start.sh --set-dns Shecan --no-prompt
+
+# Help and version
+./start.sh --help
+./start.sh --version
+```
+
+| Flag | What it does |
+|------|--------------|
+| `--status` | Print the system/DNS/Docker status dashboard. |
+| `--set-dns <name>` | Apply a DNS provider by name (e.g. `Shecan`). |
+| `--docker-mirror [name]` | Apply a Docker registry mirror; with no name, auto-selects the fastest from a curated list of Iranian package mirrors. |
+| `--dry-run` | Print what **would** change and make **no** system changes. Works without root. |
+| `--no-prompt` | Assume "yes" for confirmation prompts (for unattended use). |
+| `-h`, `--help` | Show usage and exit. |
+| `-V`, `--version` | Show the version and exit. |
+
+**Dry-run makes no system changes.** With `--dry-run` the toolkit prints each
+line it would write (and, for Docker, the `daemon.json` it would create and the
+daemon restart it would run) but never writes a file, creates a directory, or
+restarts a service.
+
+**Logging.** When a non-interactive change is applied, a one-line record is
+appended to the log file `/var/log/iranian-toolkit.log`. If `/var/log` is not
+writable (for example when not running as root), logging is skipped silently.
+
+### 🧪 Testing / CI
+
+Continuous integration runs on every push and pull request. It lints the script
+with `shellcheck start.sh` and runs the [bats](https://github.com/bats-core/bats-core)
+test suite with `bats tests/`. See [`tests/README.md`](tests/README.md) to run
+the tests locally.
+
 ## 🧭 Menu Structure
 
 The toolkit is organized into a main menu with category submenus:
