@@ -102,7 +102,7 @@ write_as_user() {
 }
 
 # Main menu options (top-level categories). "Exit" is option 0, handled separately.
-main_menu_items=("Show Status" "DNS Tools" "Docker Tools" "Package Registries" "Server Setup" "Diagnostics")
+main_menu_items=("Show Status" "DNS Tools" "Docker Tools" "Package Registries" "Server Setup" "Diagnostics" "Save for Offline Use")
 
 # Iranian NTP servers for time sync
 ntp_servers=("ntp.day.ir" "ir.pool.ntp.org" "0.ir.pool.ntp.org")
@@ -111,14 +111,22 @@ ntp_servers=("ntp.day.ir" "ir.pool.ntp.org" "0.ir.pool.ntp.org")
 base_packages=("curl" "wget" "git" "vim" "htop" "unzip" "ca-certificates" "nano" "net-tools")
 
 # ---- Mirror data ----
+# Curated lists of Iranian package/registry mirrors. Many of these hosts are
+# IP-restricted to domestic Iranian networks, so a connection failure from
+# outside Iran does not mean the host is dead.
 
 # APT mirror base hosts (used to rewrite sources.list). Keyed by display name.
-apt_mirror_options=("ArvanCloud" "IranServer" "Pardisco" "Ubuntu IR Archive" "Reset to Official")
+apt_mirror_options=("ArvanCloud" "IranServer" "Pardisco" "Ubuntu IR Archive" "Liara" "HostIran" "Sharif University" "Tehran University" "IUT" "Reset to Official")
 declare -A apt_mirror_hosts=(
     ["ArvanCloud"]="mirror.arvancloud.ir"
     ["IranServer"]="mirror.iranserver.com"
     ["Pardisco"]="mirrors.pardisco.co"
     ["Ubuntu IR Archive"]="ir.archive.ubuntu.com"
+    ["Liara"]="mirror.liara.ir"
+    ["HostIran"]="ubuntu.hostiran.ir"
+    ["Sharif University"]="mirror.sharif.ir"
+    ["Tehran University"]="mirror.ut.ac.ir"
+    ["IUT"]="mirror.iut.ac.ir"
     ["Reset to Official"]="archive.ubuntu.com"
 )
 
@@ -242,6 +250,11 @@ registry_proxies=(
 	"mirror2.chabokan.net"
 	"docker.abrha.net"
 	"mirror-docker.runflare.com"
+	"registry.podspace.ir"
+	"docker.parspack.com"
+	"docker.sotoon.ir"
+	"docker.derak.cloud"
+	"docker.snapp.ir"
 )
 
 # containerd / Kubernetes registry mirrors.
@@ -295,6 +308,27 @@ ping_proxy() {
     else
         echo "timeout"
     fi
+}
+
+# Measure how long a registry mirror takes to answer its /v2/ API endpoint,
+# in integer milliseconds. Many registry mirrors block ICMP but answer HTTPS,
+# so this reflects what Docker actually uses to pull images.
+# A /v2/ reply of HTTP 401 or 404 still means the host is REACHABLE (registries
+# legitimately return those), so any successful connection counts. Only a
+# connection failure / timeout is unreachable -> echo "timeout".
+# Uses awk (not python3) for the float-seconds to integer-ms conversion.
+http_proxy_latency() {
+    local host="$1"
+    local secs rc
+    secs=$(curl -o /dev/null -s -w "%{time_total}" --connect-timeout 2 --max-time 3 "https://${host}/v2/" 2>/dev/null)
+    rc=$?
+    # A non-zero curl exit (couldn't connect / timed out) means unreachable.
+    # An HTTP 401/404 still exits 0 here (no -f), so those count as reachable.
+    if [ "$rc" -ne 0 ] || [[ ! "$secs" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+        echo "timeout"
+        return
+    fi
+    awk -v s="$secs" 'BEGIN { printf "%d", (s * 1000) + 0.5 }'
 }
 
 
@@ -988,7 +1022,9 @@ fix_blocked_apt_sources() {
     fi
 }
 
-# Find fastest proxy automatically
+# Find fastest proxy automatically.
+# Registry mirrors are benchmarked over HTTPS (time to answer /v2/), not ICMP,
+# because many mirrors block ping but answer the registry API.
 find_fastest_proxy() {
     echo -e "${CYAN}Testing proxies for best performance...${NC}" >&2
     
@@ -997,7 +1033,7 @@ find_fastest_proxy() {
     
     for proxy in "${registry_proxies[@]}"; do
         printf "Testing %s... " "$proxy" >&2
-        ping_time=$(ping_proxy "$proxy")
+        ping_time=$(http_proxy_latency "$proxy")
         
         if [[ "$ping_time" != "timeout" ]]; then
             echo "${ping_time}ms" >&2
@@ -1117,12 +1153,12 @@ test_mirror_health() {
     mirror_host=$(echo "$mirror_url" | sed -E 's#https?://##; s#/.*##')
     echo -e "${GREEN}Configured mirror:${NC} $mirror_url"
 
-    # Latency
+    # Latency (HTTPS time to the registry /v2/ endpoint, not ICMP)
     printf "Latency: "
     local ping_time
-    ping_time=$(ping_proxy "$mirror_host")
+    ping_time=$(http_proxy_latency "$mirror_host")
     if [ "$ping_time" = "timeout" ]; then
-        echo -e "${RED}unreachable (ping timeout)${NC}"
+        echo -e "${RED}unreachable (no /v2/ response)${NC}"
     else
         echo -e "${GREEN}${ping_time}ms${NC}"
     fi
@@ -1769,8 +1805,54 @@ docker_menu() {
 
 # registries_menu is defined later (appended) with the full set of registries.
 
+# Multi-layer network diagnostics: DNS resolution, ICMP reachability, and
+# HTTP(S) egress. Each line prints OK / FAILED (or RESTRICTED) in the script's
+# usual color style, so you can tell at a glance which layer is broken.
+network_check() {
+    echo
+    echo -e "${CYAN}============== Network Check ================${NC}"
+
+    # 1) DNS resolution — prefer getent (glibc, no extra deps), then host/nslookup
+    printf "%-22s " "DNS resolution:"
+    local resolved=""
+    if command -v getent >/dev/null 2>&1; then
+        resolved=$(getent hosts google.com 2>/dev/null | awk 'NR==1{print $1}')
+    fi
+    if [ -z "$resolved" ] && command -v host >/dev/null 2>&1; then
+        resolved=$(host -W 2 google.com 2>/dev/null | awk '/has address/{print $NF; exit}')
+    fi
+    if [ -z "$resolved" ] && command -v nslookup >/dev/null 2>&1; then
+        resolved=$(nslookup -timeout=2 google.com 2>/dev/null | awk '/^Address: /{print $2; exit}')
+    fi
+    if [ -n "$resolved" ]; then
+        echo -e "${GREEN}OK${NC} (google.com -> $resolved)"
+    else
+        echo -e "${RED}FAILED${NC} (could not resolve google.com)"
+    fi
+
+    # 2) ICMP reachability
+    printf "%-22s " "ICMP reachability:"
+    if ping -c 1 -W 2 4.2.2.4 >/dev/null 2>&1; then
+        echo -e "${GREEN}OK${NC} (4.2.2.4 reachable)"
+    else
+        echo -e "${RED}FAILED${NC} (4.2.2.4 unreachable — ICMP may be filtered)"
+    fi
+
+    # 3) HTTP/HTTPS egress
+    printf "%-22s " "HTTP/HTTPS egress:"
+    local code
+    code=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 https://www.google.com 2>/dev/null)
+    case "$code" in
+        200|301|302) echo -e "${GREEN}OK${NC} (internet unrestricted, HTTP $code)" ;;
+        000|"")      echo -e "${RED}FAILED${NC} (no HTTPS response)" ;;
+        *)           echo -e "${YELLOW}RESTRICTED${NC} (HTTP $code — likely filtered)" ;;
+    esac
+
+    echo -e "${CYAN}=============================================${NC}"
+}
+
 diagnostics_menu() {
-    local items=("Connectivity Doctor" "DNS Benchmark" "Test Docker Mirror Health")
+    local items=("Connectivity Doctor" "DNS Benchmark" "Test Docker Mirror Health" "Network Check")
     while true; do
         echo
         echo -e "${CYAN}Diagnostics:${NC}"
@@ -1782,6 +1864,7 @@ diagnostics_menu() {
             1) connectivity_doctor ;;
             2) dns_benchmark ;;
             3) test_mirror_health ;;
+            4) network_check ;;
             0) return ;;
             *) echo -e "${RED}Invalid choice${NC}" ;;
         esac
@@ -2373,6 +2456,93 @@ registries_menu() {
     done
 }
 
+# Persistent install location for the "Save for offline use" feature.
+OFFLINE_INSTALL_PATH="/usr/local/bin/iranian-toolkit"
+RAW_SCRIPT_URL="https://raw.githubusercontent.com/aminrpg/iranian-servers-toolkit/master/start.sh"
+
+# Save a persistent local copy of this toolkit so it can be run later without
+# GitHub access. Copies the currently running script when its file is on disk;
+# when invoked via `curl ... | sudo bash` there is no local file, so it falls
+# back to downloading the raw script from GitHub. It never writes a partial or
+# empty file.
+save_for_offline() {
+    echo
+    echo -e "${CYAN}Save this toolkit for offline use${NC}"
+    echo -e "Installs a permanent local copy so you can run it next time without GitHub access."
+    echo
+
+    local dest="$OFFLINE_INSTALL_PATH"
+    local backup=""
+    local tmp
+    tmp=$(mktemp) || { echo -e "${RED}Error:${NC} could not create a temp file."; return 1; }
+
+    # Resolve the running script's own path robustly. When piped from stdin
+    # (curl | bash), $0 is "bash"/"-" and BASH_SOURCE points at no real file.
+    local src=""
+    local candidate="${BASH_SOURCE[0]:-$0}"
+    if [ -f "$candidate" ] && [ -r "$candidate" ]; then
+        # Absolute-ize the path
+        case "$candidate" in
+            /*) src="$candidate" ;;
+            *)  src="$(cd "$(dirname "$candidate")" 2>/dev/null && pwd)/$(basename "$candidate")" ;;
+        esac
+    fi
+
+    if [ -n "$src" ] && [ -f "$src" ]; then
+        echo -e "${CYAN}Copying running script:${NC} $src"
+        if ! cp "$src" "$tmp"; then
+            rm -f "$tmp"
+            echo -e "${RED}Error:${NC} failed to copy the running script."
+            return 1
+        fi
+    else
+        echo -e "${CYAN}No local script file found (piped run). Downloading from GitHub...${NC}"
+        if ! curl -fsSL --connect-timeout 5 --max-time 30 "$RAW_SCRIPT_URL" -o "$tmp" || [ ! -s "$tmp" ]; then
+            rm -f "$tmp"
+            echo -e "${RED}Error:${NC} could not download the script from GitHub and no local copy exists."
+            echo -e "Run this option again while GitHub is reachable, or copy start.sh manually."
+            return 1
+        fi
+    fi
+
+    # Sanity check: the saved file must look like our script, not an error page.
+    if ! head -1 "$tmp" | grep -q '^#!'; then
+        rm -f "$tmp"
+        echo -e "${RED}Error:${NC} the saved content is not a valid script (refusing to install)."
+        return 1
+    fi
+
+    # Back up any previous install, consistent with the script's backup convention.
+    if [ -e "$dest" ]; then
+        backup="${dest}.bak.$(date +%Y%m%d_%H%M%S)"
+        if ! cp "$dest" "$backup" 2>/dev/null; then
+            backup=""
+            echo -e "${YELLOW}Warning:${NC} could not back up the existing copy; continuing."
+        fi
+    fi
+
+    mkdir -p "$(dirname "$dest")"
+    if ! mv "$tmp" "$dest"; then
+        rm -f "$tmp"
+        echo -e "${RED}Error:${NC} failed to write $dest."
+        return 1
+    fi
+
+    # Make the installed copy executable so it can be run directly next time.
+    if ! chmod +x "$dest"; then
+        echo -e "${YELLOW}Warning:${NC} saved to $dest but could not mark it executable."
+        echo -e "Run it next time with: ${CYAN}sudo bash $dest${NC}"
+        return 1
+    fi
+
+    echo
+    echo -e "${GREEN}Saved.${NC} The toolkit is installed and made executable at: $dest"
+    if [ -n "$backup" ]; then
+        echo -e "${CYAN}A backup of the previous copy was saved to:${NC} $backup"
+    fi
+    echo -e "${CYAN}Next time, run it offline with:${NC} sudo iranian-toolkit"
+}
+
 # Main Menu and Program Entry Point
 main_menu() {
     while true; do
@@ -2392,6 +2562,7 @@ main_menu() {
             4) registries_menu ;;
             5) server_setup_menu ;;
             6) diagnostics_menu ;;
+            7) save_for_offline ;;
             0)
                 echo
                 echo -e "${CYAN}Thanks for using the Iranian Servers Toolkit.${NC}"

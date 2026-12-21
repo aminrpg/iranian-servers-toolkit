@@ -73,7 +73,7 @@ declare -A pip_index_urls=( ... ["YourMirror"]="https://pypi.example.ir/simple" 
 #   github_proxy_options  / github_proxy_urls    (proxy prefix ending in /https://github.com/)
 ```
 
-> Prefer mirrors hosted inside Iran and reachable without a VPN. Prefer well-known Iranian provider mirrors.
+> Prefer mirrors hosted inside Iran and reachable without a VPN, ideally from well-known Iranian providers.
 
 ## 3. Test it
 

@@ -32,8 +32,8 @@ This script wraps all of that into one menu. Pick an option, and it handles the 
 - ⏪ **Restore from backup** — browse your saved `resolv.conf` backups and roll back to any of them in one step.
 - 🐧 **Multi-distro support** — auto-detects `apt`, `dnf`, `yum`, `pacman`, or `zypper`, so it runs beyond Debian/Ubuntu.
 - 🐳 **One-command container-engine install** — Docker (official script), **Kiri** (a fast, VM-less Docker-compatible engine in Rust), plus **Podman, containerd, Buildah and Skopeo** via the detected package manager, so you can set up any runtime from one menu.
-- 🪞 **Iranian Docker registry mirrors** — pull images through 15 local mirrors, with an unset option to remove them again.
-- ⚡ **Auto-pick the fastest mirror** — benchmarks every mirror with `ping` and selects the lowest-latency one.
+- 🪞 **Iranian Docker registry mirrors** — pull images through 20 local mirrors, with an unset option to remove them again.
+- ⚡ **Auto-pick the fastest mirror** — benchmarks every mirror over HTTPS (time to answer the registry `/v2/` endpoint) and selects the lowest-latency one; works even when a mirror blocks ICMP `ping`.
 - 🩺 **Mirror health test** — checks your configured Docker mirror's latency, HTTP reachability, and a real test pull.
 - ☸️ **containerd / Kubernetes mirror** — configure the containerd runtime (what k8s nodes, k3s, RKE2 and the containerd CRI actually use) to pull through an Iranian/anti-sanctions mirror via `/etc/containerd/certs.d` — covering Docker Hub, `registry.k8s.io`, `gcr.io`, `quay.io` and more. `daemon.json` alone does not reach these.
 - 🦭 **Podman mirror** — point Podman (and Buildah/Skopeo/CRI-O, which share the config) at the same Iranian mirrors via a `containers-registries.conf.d` drop-in. Podman reads neither `daemon.json` nor containerd's `certs.d`, so it needs its own setup.
@@ -43,6 +43,8 @@ This script wraps all of that into one menu. Pick an option, and it handles the 
 - 🧰 **Server setup toolkit** — one place for the chores every fresh Iranian VPS needs: Tehran timezone + Iranian NTP, swap file, SSH hardening, firewall, base packages, and a full system update.
 - 🧪 **Connectivity doctor** — one check that probes Docker Hub, GitHub, npm, PyPI, and Google, flagging sanction-style `403` blocks.
 - 📡 **DNS benchmark** — pings every resolver, tests which can resolve Docker Hub, and recommends the fastest working one.
+- 🔎 **Network check** — a three-layer egress probe (DNS resolution, ICMP, HTTP/HTTPS) that reports OK/FAILED/RESTRICTED per layer so you can pinpoint what's broken.
+- 💽 **Save for offline use** — install a permanent local copy (`/usr/local/bin/iranian-toolkit`) so you can run the toolkit later even when GitHub is unreachable.
 - 🗂️ **Organized submenus** — tidy categories (DNS, Docker, Package Registries, Diagnostics) instead of one long list.
 - 🔁 **Automatic service restart** — applies mirror config and restarts the Docker daemon automatically.
 - 🛡️ **Safe by design** — refuses to run without root, validates every menu choice, and backs up each config before changing it.
@@ -85,6 +87,7 @@ The toolkit is organized into a main menu with category submenus:
   4) Package Registries
   5) Server Setup
   6) Diagnostics
+  7) Save for Offline Use
   0) Exit
 ```
 
@@ -160,6 +163,13 @@ Common first-run chores for a fresh server. The riskier ones confirm before acti
 | **Connectivity Doctor** | Probe Docker Hub, GitHub, npm, PyPI, Google and `get.docker.com`; flag `403` sanction blocks vs. unreachable. |
 | **DNS Benchmark** | Same resolver benchmark available under DNS Tools. |
 | **Test Docker Mirror Health** | Same mirror health test available under Docker Tools. |
+| **Network Check** | Three-layer egress check: DNS resolution (`getent`/`host`/`nslookup`), ICMP reachability (`ping 4.2.2.4`), and HTTP/HTTPS egress (`curl https://www.google.com`). Prints `OK` / `FAILED` / `RESTRICTED` per layer so you can tell which one is broken. |
+
+### 7 · Save for Offline Use
+
+| Option | What it does |
+|--------|--------------|
+| **Save for Offline Use** | Installs a permanent local copy of the toolkit to `/usr/local/bin/iranian-toolkit` and makes it executable, so you can run it later even when GitHub is unreachable. It copies the currently running script; when the toolkit was started via `curl … \| sudo bash` (no file on disk) it falls back to downloading the raw script from GitHub. A previous install is backed up to `…bak.YYYYMMDD_HHMMSS` first. Next time, run it offline with `sudo iranian-toolkit`. |
 
 ## 🌐 Supported DNS Providers
 
@@ -189,16 +199,18 @@ When Docker Hub is slow or blocked, these Iranian mirrors proxy image pulls. Sel
 
 | Mirror | Mirror |
 |--------|--------|
-| `docker.kernel.ir` | `hub.mecan.ir` |
-| `focker.ir` | `docker.nrp.co` |
-| `registry.docker.ir` | `docker-mirror.liara.ir` |
-| `docker.arvancloud.ir` | `ghcr-mirror.liara.ir` |
-| `docker.haiocloud.com` | `mirrors.pardisco.co` |
-| `docker.iranserver.com` | `mirror2.chabokan.net` |
-| `docker.mobinhost.com` | `docker.abrha.net` |
-| | `mirror-docker.runflare.com` |
+| `docker.kernel.ir` | `docker.abrha.net` |
+| `focker.ir` | `mirror-docker.runflare.com` |
+| `registry.docker.ir` | `registry.podspace.ir` |
+| `docker.arvancloud.ir` | `docker.parspack.com` |
+| `docker.haiocloud.com` | `docker.sotoon.ir` |
+| `docker.iranserver.com` | `docker.derak.cloud` |
+| `docker.mobinhost.com` | `docker.snapp.ir` |
+| `hub.mecan.ir` | `docker.nrp.co` |
+| `docker-mirror.liara.ir` | `ghcr-mirror.liara.ir` |
+| `mirrors.pardisco.co` | `mirror2.chabokan.net` |
 
-⚡ **Auto-select fastest proxy** — choose option `00` in the proxy menu. The script `ping`s every mirror three times, reports the latency of each, and configures the one with the lowest response time.
+⚡ **Auto-select fastest proxy** — choose option `00` in the proxy menu. The script measures each mirror over **HTTPS** by timing how long it takes to answer the registry `/v2/` endpoint (`curl … https://<host>/v2/`), reports each latency in milliseconds, and configures the one with the lowest time. HTTP `401`/`404` still count as reachable (registries legitimately return those); only a connection failure or timeout is treated as unreachable. This replaces the old ICMP `ping` benchmark, because many mirrors block ping but answer the registry API.
 
 The selected mirror is written to `/etc/docker/daemon.json` like this:
 
@@ -300,7 +312,7 @@ Available under **Package Registries**. Each writes a backup before changing any
 
 | Tool | Mirrors offered | Config touched |
 |------|-----------------|----------------|
-| **APT** | ArvanCloud, IranServer, Pardisco, Ubuntu IR Archive | `/etc/apt/sources.list` (or `ubuntu.sources`) |
+| **APT** | ArvanCloud, IranServer, Pardisco, Ubuntu IR Archive, Liara, HostIran, Sharif University, Tehran University, IUT | `/etc/apt/sources.list` (or `ubuntu.sources`) |
 | **DNF/YUM** | ArvanCloud, IUT, Zero-One Cloud | `/etc/yum.repos.d/*.repo` |
 | **Pacman** | ArvanCloud, IUT, Zero-One Cloud | `/etc/pacman.d/mirrorlist` |
 | **npm** | Runflare, Kargadan | `npm config` / `~/.npmrc` |
@@ -312,7 +324,9 @@ Available under **Package Registries**. Each writes a backup before changing any
 | **Maven/Gradle** | Myket, Kargadan | `~/.m2/settings.xml` |
 | **GitHub** | IranGit, theazizi | git `url.<proxy>.insteadOf` (user config) |
 
-> Mirror hostnames are curated community lists. Each tool's option is skipped gracefully if its CLI (`composer`, `go`, `dotnet`, …) isn't installed, or if the system isn't the matching distro. If a mirror changes or a better one appears, edit the arrays near the top of `start.sh` (e.g. `apt_mirror_hosts`, `dnf_mirror_hosts`, `pacman_mirror_urls`, `github_proxy_urls`, …) — see [Contributing](./CONTRIBUTING.md).
+> Mirror hostnames are curated lists of Iranian package mirrors. Each tool's option is skipped gracefully if its CLI (`composer`, `go`, `dotnet`, …) isn't installed, or if the system isn't the matching distro. If a mirror changes or a better one appears, edit the arrays near the top of `start.sh` (e.g. `apt_mirror_hosts`, `dnf_mirror_hosts`, `pacman_mirror_urls`, `github_proxy_urls`, …) — see [Contributing](./CONTRIBUTING.md).
+>
+> Many Iranian mirror hosts are IP-restricted to domestic networks, so a host that fails from outside Iran is not necessarily down.
 >
 > **Mirror URL paths** follow each provider's documented conventions; if a provider changes a sub-path, update the matching URL in the array.
 
@@ -320,7 +334,8 @@ Available under **Package Registries**. Each writes a backup before changing any
 
 - **Connectivity Doctor** — issues a short-timeout `curl` to each key endpoint and classifies the result: `OK`, `reachable (401)`, `HTTP 403 (likely sanction block)`, or `unreachable / blocked`. A fast way to see *what* is blocked before changing anything.
 - **DNS Benchmark** — pings each resolver's primary server and uses `nslookup`/`dig` to confirm it can resolve `registry-1.docker.io`, then recommends the fastest responsive one.
-- **Test Mirror Health** — verifies the Docker mirror you already configured actually works end-to-end (latency + HTTP + a real pull).
+- **Test Mirror Health** — verifies the Docker mirror you already configured actually works end-to-end (latency measured over HTTPS to the registry `/v2/` endpoint + HTTP reachability + a real pull).
+- **Network Check** — a three-layer egress probe: DNS resolution of `google.com`, ICMP reachability of `4.2.2.4`, and HTTP/HTTPS egress to `www.google.com`. Each layer prints `OK`, `FAILED`, or `RESTRICTED`, so you can isolate whether DNS, routing, or an HTTP filter is the problem.
 
 ## 🔧 How It Works
 
@@ -373,7 +388,6 @@ Report bugs and request features via the [issue tracker](https://github.com/amin
 
 ## 🙏 Acknowledgements
 
-- Package-registry and APT mirror hostnames are drawn from curated community lists of Iranian package mirrors.
 - Docker installation uses the official [get.docker.com](https://get.docker.com) convenience script.
 - [**Kiri**](https://runkiri.com) is an open-source ([Apache-2.0](https://github.com/libracoder/kiri)) Docker-compatible engine by libracoder; install uses its official `runkiri.com/install.sh`.
 

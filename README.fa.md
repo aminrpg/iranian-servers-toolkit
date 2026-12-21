@@ -34,8 +34,8 @@
 - ⏪ **بازگردانی از پشتیبان** — پشتیبان‌های ذخیره‌شده را مرور کنید و در یک مرحله به هرکدام برگردید.
 - 🐧 **پشتیبانی چند-توزیعه** — تشخیص خودکار `apt`، `dnf`، `yum`، `pacman` یا `zypper`.
 - 🐳 **نصب موتور کانتینر با یک فرمان** — Docker (اسکریپت رسمی)، **Kiri** (یک موتور سازگار با Docker، سریع و بدون ماشین‌مجازی، نوشته‌شده با Rust)، و همچنین **Podman، containerd، Buildah و Skopeo** از طریق پکیج‌منیجر تشخیص‌داده‌شده، تا هر رانتایمی را از یک منو راه‌اندازی کنید.
-- 🪞 **میرورهای ایرانی رجیستری Docker** — دریافت ایمیج از ۱۵ میرور محلی، با گزینه‌ی حذف دوباره.
-- ⚡ **انتخاب خودکار سریع‌ترین میرور** — بنچمارک همه‌ی میرورها با `ping` و انتخاب کم‌تأخیرترین.
+- 🪞 **میرورهای ایرانی رجیستری Docker** — دریافت ایمیج از ۲۰ میرور محلی، با گزینه‌ی حذف دوباره.
+- ⚡ **انتخاب خودکار سریع‌ترین میرور** — بنچمارک همه‌ی میرورها روی HTTPS (زمان پاسخ‌دهی به اندپوینت `/v2/` رجیستری) و انتخاب کم‌تأخیرترین؛ حتی وقتی میرور ICMP (`ping`) را مسدود کرده باشد کار می‌کند.
 - 🩺 **تست سلامت میرور** — بررسی تأخیر، دسترس‌پذیری HTTP و یک pull واقعی برای میرور تنظیم‌شده.
 - ☸️ **میرور containerd / کوبرنتیز** — تنظیم رانتایم containerd (چیزی که نودهای k8s، k3s، RKE2 و CRI کانتینرد واقعاً از آن استفاده می‌کنند) برای دریافت ایمیج از یک میرور ایرانی/ضدتحریم از طریق `/etc/containerd/certs.d` — پوشش Docker Hub، `registry.k8s.io`، `gcr.io`، `quay.io` و بیشتر. تنها `daemon.json` به این‌ها نمی‌رسد.
 - 🦭 **میرور Podman** — اتصال Podman (و Buildah/Skopeo/CRI-O که همین پیکربندی را می‌خوانند) به همان میرورهای ایرانی از طریق یک فایل drop-in در `containers-registries.conf.d`. Podman نه `daemon.json` را می‌خواند و نه `certs.d` کانتینرد را، پس تنظیم مخصوص خودش را لازم دارد.
@@ -45,6 +45,8 @@
 - 🧰 **جعبه‌ابزار راه‌اندازی سرور** — یکجا برای کارهای همیشگی هر VPS تازه‌ی ایرانی: Timezone تهران + NTP ایرانی، فایل Swap، سخت‌سازی SSH، فایروال، پکیج‌های پایه و به‌روزرسانی کامل سیستم.
 - 🧪 **دکتر اتصال** — یک بررسی که Docker Hub، GitHub، npm، PyPI و Google را آزمایش می‌کند و بلاک‌های تحریمی `403` را مشخص می‌کند.
 - 📡 **بنچمارک DNS** — پینگ همه‌ی ریزالورها، تست توانایی resolve کردن Docker Hub و پیشنهاد سریع‌ترین گزینه‌ی سالم.
+- 🔎 **بررسی شبکه (Network Check)** — یک آزمون سه‌لایه‌ی خروجی (resolve کردن DNS، ICMP و HTTP/HTTPS) که برای هر لایه OK/FAILED/RESTRICTED را گزارش می‌دهد تا بفهمید کدام لایه مشکل دارد.
+- 💽 **ذخیره برای استفاده‌ی آفلاین** — نصب یک نسخه‌ی محلی دائمی (`/usr/local/bin/iranian-toolkit`) تا دفعه‌ی بعد حتی بدون دسترسی به گیت‌هاب بتوانید ابزار را اجرا کنید.
 - 🗂️ **زیرمنوهای مرتب** — دسته‌بندی تمیز (DNS، Docker، رجیستری پکیج‌ها، تشخیص) به‌جای یک فهرست بلند.
 - 🔁 **ری‌استارت خودکار سرویس** — اعمال پیکربندی میرور و ری‌استارت دیمن Docker به‌صورت خودکار.
 - 🛡️ **ایمن از پایه** — بدون root اجرا نمی‌شود، هر انتخاب منو را اعتبارسنجی می‌کند و پیش از هر تغییر پشتیبان می‌گیرد.
@@ -101,6 +103,7 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/aminrpg/iranian-ser
   4) Package Registries
   5) Server Setup
   6) Diagnostics
+  7) Save for Offline Use
   0) Exit
 ```
 
@@ -144,7 +147,7 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/aminrpg/iranian-ser
 
 | گزینه | کارکرد |
 |--------|--------------|
-| **Set APT Mirror** | بازنویسی `sources.list` به یک میرور ایرانی (ArvanCloud، IranServer، Pardisco، آرشیو Ubuntu IR) با پشتیبان‌گیری. |
+| **Set APT Mirror** | بازنویسی `sources.list` به یک میرور ایرانی (ArvanCloud، IranServer، Pardisco، آرشیو Ubuntu IR، Liara، HostIran، دانشگاه شریف، دانشگاه تهران، IUT) با پشتیبان‌گیری. |
 | **Set DNF/YUM Mirror** | تغییر `baseurl` مخازن فدورا/راکی/CentOS به یک میرور ایرانی (ابتدا پشتیبان `/etc/yum.repos.d`). |
 | **Set Pacman Mirror** | افزودن خط `Server` ایرانی به ابتدای `/etc/pacman.d/mirrorlist` در آرچ/منجارو با پشتیبان‌گیری. |
 | **Set npm Registry** | تنظیم رجیستری npm روی یک میرور ایرانی (با `npm config` یا `~/.npmrc`). |
@@ -178,6 +181,13 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/aminrpg/iranian-ser
 | **Connectivity Doctor** | بررسی Docker Hub، GitHub، npm، PyPI، Google و `get.docker.com`؛ تشخیص بلاک `403` از عدم دسترسی. |
 | **DNS Benchmark** | همان بنچمارک ریزالور که در ابزارهای DNS موجود است. |
 | **Test Docker Mirror Health** | همان تست سلامت میرور که در ابزارهای Docker موجود است. |
+| **Network Check** | آزمون سه‌لایه‌ی خروجی: resolve کردن DNS (با `getent`/`host`/`nslookup`)، دسترس‌پذیری ICMP (`ping 4.2.2.4`) و خروجی HTTP/HTTPS (`curl https://www.google.com`). برای هر لایه `OK` / `FAILED` / `RESTRICTED` چاپ می‌کند تا بفهمید کدام لایه خراب است. |
+
+### ۷ · ذخیره برای استفاده‌ی آفلاین (Save for Offline Use)
+
+| گزینه | کارکرد |
+|--------|--------------|
+| **Save for Offline Use** | یک نسخه‌ی محلی دائمی از ابزار را در مسیر `/usr/local/bin/iranian-toolkit` نصب و آن را اجرایی می‌کند تا دفعه‌ی بعد حتی وقتی گیت‌هاب در دسترس نیست بتوانید آن را اجرا کنید. اسکریپت در حال اجرا را کپی می‌کند؛ اگر ابزار با `curl … \| sudo bash` اجرا شده باشد (فایلی روی دیسک نیست)، به دانلود نسخه‌ی خام از گیت‌هاب برمی‌گردد. اگر نصب قبلی وجود داشته باشد، ابتدا در `…bak.YYYYMMDD_HHMMSS` پشتیبان گرفته می‌شود. دفعه‌ی بعد با `sudo iranian-toolkit` به‌صورت آفلاین اجرایش کنید. |
 
 </div>
 
@@ -221,18 +231,20 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/aminrpg/iranian-ser
 
 | Mirror | Mirror |
 |--------|--------|
-| `docker.kernel.ir` | `hub.mecan.ir` |
-| `focker.ir` | `docker.nrp.co` |
-| `registry.docker.ir` | `docker-mirror.liara.ir` |
-| `docker.arvancloud.ir` | `ghcr-mirror.liara.ir` |
-| `docker.haiocloud.com` | `mirrors.pardisco.co` |
-| `docker.iranserver.com` | `mirror2.chabokan.net` |
-| `docker.mobinhost.com` | `docker.abrha.net` |
-| | `mirror-docker.runflare.com` |
+| `docker.kernel.ir` | `docker.abrha.net` |
+| `focker.ir` | `mirror-docker.runflare.com` |
+| `registry.docker.ir` | `registry.podspace.ir` |
+| `docker.arvancloud.ir` | `docker.parspack.com` |
+| `docker.haiocloud.com` | `docker.sotoon.ir` |
+| `docker.iranserver.com` | `docker.derak.cloud` |
+| `docker.mobinhost.com` | `docker.snapp.ir` |
+| `hub.mecan.ir` | `docker.nrp.co` |
+| `docker-mirror.liara.ir` | `ghcr-mirror.liara.ir` |
+| `mirrors.pardisco.co` | `mirror2.chabokan.net` |
 
 <div dir="rtl">
 
-⚡ **انتخاب خودکار سریع‌ترین میرور** — در منوی میرور گزینه‌ی `00` را بزنید. اسکریپت هر میرور را سه بار `ping` می‌کند، تأخیر هرکدام را گزارش می‌دهد و کم‌تأخیرترین را تنظیم می‌کند.
+⚡ **انتخاب خودکار سریع‌ترین میرور** — در منوی میرور گزینه‌ی `00` را بزنید. اسکریپت هر میرور را روی **HTTPS** می‌سنجد؛ یعنی زمان پاسخ‌دهی به اندپوینت `/v2/` رجیستری را با `curl … https://<host>/v2/` اندازه می‌گیرد، تأخیر هرکدام را برحسب میلی‌ثانیه گزارش می‌دهد و کم‌تأخیرترین را تنظیم می‌کند. پاسخ HTTP `401`/`404` همچنان یعنی میزبان در دسترس است (رجیستری‌ها به‌طور معمول این کدها را برمی‌گردانند)؛ تنها شکست اتصال یا تایم‌اوت به‌معنای عدم دسترسی است. این روش جایگزین بنچمارک قدیمی ICMP (`ping`) شده است، چون بسیاری از میرورها ping را مسدود می‌کنند ولی به API رجیستری پاسخ می‌دهند.
 
 میرور انتخاب‌شده این‌گونه در `/etc/docker/daemon.json` نوشته می‌شود:
 
@@ -342,7 +354,7 @@ docker run --rm hello-world
 
 | ابزار | میرورهای ارائه‌شده | فایل تغییریافته |
 |------|-----------------|----------------|
-| **APT** | ArvanCloud، IranServer، Pardisco، آرشیو Ubuntu IR | `/etc/apt/sources.list` (یا `ubuntu.sources`) |
+| **APT** | ArvanCloud، IranServer، Pardisco، آرشیو Ubuntu IR، Liara، HostIran، دانشگاه شریف، دانشگاه تهران، IUT | `/etc/apt/sources.list` (یا `ubuntu.sources`) |
 | **DNF/YUM** | ArvanCloud، IUT، Zero-One Cloud | `/etc/yum.repos.d/*.repo` |
 | **Pacman** | ArvanCloud، IUT، Zero-One Cloud | `/etc/pacman.d/mirrorlist` |
 | **npm** | Runflare، Kargadan | `npm config` / `~/.npmrc` |
@@ -354,13 +366,16 @@ docker run --rm hello-world
 | **Maven/Gradle** | Myket، Kargadan | `~/.m2/settings.xml` |
 | **GitHub** | IranGit، theazizi | گیت `url.<proxy>.insteadOf` (پیکربندی کاربر) |
 
-> نام میزبان میرورها از پروژه‌ی جامعه‌محور community mirror lists گرفته شده است. اگر ابزار مربوط (`composer`، `go`، `dotnet` و…) نصب نباشد یا سیستم توزیع متناظر نباشد، آن گزینه به‌آرامی رد می‌شود. برای تغییر یا افزودن میرور، آرایه‌های بالای `start.sh` را ویرایش کنید — به [راهنمای مشارکت](./CONTRIBUTING.fa.md) نگاه کنید.
+> نام میزبان میرورها فهرستی گزینش‌شده از میرورهای ایرانی است. اگر ابزار مربوط (`composer`، `go`، `dotnet` و…) نصب نباشد یا سیستم توزیع متناظر نباشد، آن گزینه به‌آرامی رد می‌شود. برای تغییر یا افزودن میرور، آرایه‌های بالای `start.sh` را ویرایش کنید — به [راهنمای مشارکت](./CONTRIBUTING.fa.md) نگاه کنید.
+>
+> بسیاری از میزبان‌های میرور ایرانی فقط از شبکه‌های داخل ایران در دسترس‌اند، پس میزبانی که از بیرون ایران پاسخ نمی‌دهد لزوماً خراب نیست.
 
 ## 🩺 تشخیص
 
 - **دکتر اتصال** — به هر نقطه‌ی کلیدی یک `curl` با تایم‌اوت کوتاه می‌زند و نتیجه را دسته‌بندی می‌کند: `OK`، `reachable (401)`، `HTTP 403 (likely sanction block)` یا `unreachable / blocked`.
 - **بنچمارک DNS** — سرور اصلی هر ریزالور را پینگ می‌کند و با `nslookup`/`dig` بررسی می‌کند که آیا `registry-1.docker.io` را resolve می‌کند، سپس سریع‌ترین گزینه‌ی سالم را پیشنهاد می‌دهد.
-- **تست سلامت میرور** — بررسی می‌کند میروری که از قبل تنظیم کرده‌اید واقعاً سرتاسر کار می‌کند (تأخیر + HTTP + یک pull واقعی).
+- **تست سلامت میرور** — بررسی می‌کند میروری که از قبل تنظیم کرده‌اید واقعاً سرتاسر کار می‌کند (تأخیر که روی HTTPS و با زمان پاسخ به اندپوینت `/v2/` رجیستری سنجیده می‌شود + دسترس‌پذیری HTTP + یک pull واقعی).
+- **بررسی شبکه (Network Check)** — یک آزمون سه‌لایه‌ی خروجی: resolve کردن `google.com`، دسترس‌پذیری ICMP به `4.2.2.4` و خروجی HTTP/HTTPS به `www.google.com`. هر لایه `OK`، `FAILED` یا `RESTRICTED` چاپ می‌کند تا مشخص شود مشکل از DNS، مسیریابی یا فیلتر HTTP است.
 
 </div>
 
@@ -392,7 +407,6 @@ docker run --rm hello-world
 
 ## 🙏 قدردانی
 
-- نام میزبان میرورهای رجیستری پکیج و APT از پروژه‌ی جامعه‌محور community mirror lists گرفته شده است.
 - نصب Docker از اسکریپت رسمی [get.docker.com](https://get.docker.com) استفاده می‌کند.
 - [**Kiri**](https://runkiri.com) یک موتور سازگار با Docker و متن‌باز ([Apache-2.0](https://github.com/libracoder/kiri)) ساخته‌ی libracoder است؛ نصب از `runkiri.com/install.sh` رسمی استفاده می‌کند.
 
