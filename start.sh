@@ -441,6 +441,12 @@ apply_dns() {
         return 0
     fi
 
+    # Confirm before changing DNS unless --no-prompt was given.
+    if ! confirm "Apply DNS provider '$name' to /etc/resolv.conf?"; then
+        echo -e "${CYAN}Aborted.${NC}"
+        return 1
+    fi
+
     # Create backup before making changes
     backup_resolv
 
@@ -1244,6 +1250,12 @@ apply_docker_mirror() {
         dry_run_note "write to /etc/docker/daemon.json: {\n  \"registry-mirrors\": [\"https://$mirror\"]\n}"
         dry_run_note "systemctl restart docker"
         return 0
+    fi
+
+    # Confirm before changing Docker config unless --no-prompt was given.
+    if ! confirm "Set Docker registry mirror to '$mirror' and restart Docker?"; then
+        echo -e "${CYAN}Aborted.${NC}"
+        return 1
     fi
 
     # Create Docker configuration directory

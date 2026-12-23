@@ -69,3 +69,45 @@ setup() {
     run apply_dns definitely-not-a-provider
     [ "$status" -ne 0 ]
 }
+
+@test "confirm returns 0 immediately when NO_PROMPT=1 and reads no input" {
+    NO_PROMPT=1
+    # Closed stdin proves confirm never tries to read when --no-prompt is set.
+    run bash -c "source '$BATS_TEST_DIRNAME/../start.sh'; NO_PROMPT=1; confirm 'proceed?' <&-"
+    [ "$status" -eq 0 ]
+}
+
+@test "confirm returns non-zero on a 'no' answer when NO_PROMPT=0" {
+    run bash -c "source '$BATS_TEST_DIRNAME/../start.sh'; NO_PROMPT=0; printf 'n\n' | confirm 'proceed?'"
+    [ "$status" -ne 0 ]
+}
+
+@test "confirm returns 0 on a 'y' answer when NO_PROMPT=0" {
+    run bash -c "source '$BATS_TEST_DIRNAME/../start.sh'; NO_PROMPT=0; printf 'y\n' | confirm 'proceed?'"
+    [ "$status" -eq 0 ]
+}
+
+@test "apply_dns without --no-prompt aborts on 'no' and leaves /etc/resolv.conf untouched" {
+    # A valid provider, DRY_RUN off, NO_PROMPT off, answering 'n' must abort
+    # before any write and return non-zero, changing nothing.
+    local before="$BATS_TEST_TMPDIR/resolv.before"
+    if [ -e /etc/resolv.conf ]; then
+        cat /etc/resolv.conf > "$before" 2>/dev/null || : > "$before"
+    else
+        printf 'ABSENT' > "$before"
+    fi
+
+    DRY_RUN=0
+    NO_PROMPT=0
+    run bash -c "printf 'n\n' | { source '$BATS_TEST_DIRNAME/../start.sh'; DRY_RUN=0; NO_PROMPT=0; apply_dns Shecan; }"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Aborted."* ]]
+
+    local after="$BATS_TEST_TMPDIR/resolv.after"
+    if [ -e /etc/resolv.conf ]; then
+        cat /etc/resolv.conf > "$after" 2>/dev/null || : > "$after"
+    else
+        printf 'ABSENT' > "$after"
+    fi
+    [ "$(cat "$before")" = "$(cat "$after")" ]
+}
