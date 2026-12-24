@@ -2854,7 +2854,12 @@ main() {
     esac
 }
 
-# Start the program only when executed directly, not when sourced.
-if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+# Start the program unless this file is being sourced into another shell.
+# `return` only succeeds inside a sourced file; it fails for every form of
+# direct execution — a real file (`bash start.sh`), a pipe (`curl | bash`),
+# and an inline command string (`bash -c "$(curl ...)"`). The old check
+# compared BASH_SOURCE[0] to $0, which is false under `bash -c`, so main
+# never ran in that case and the script exited silently.
+if ! (return 0 2>/dev/null); then
     main "$@"
 fi
